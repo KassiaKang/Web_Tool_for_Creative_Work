@@ -165,6 +165,24 @@ h1 {
 }
 
 
+/* Add a tag to selected videos */
+
+.batch-tag-input {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 7px 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.selection-count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+
 /* =========================
    VIDEO AREA
 ========================= */
