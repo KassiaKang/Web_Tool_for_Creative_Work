@@ -1116,9 +1116,10 @@ function markerXML(clip, lastFrame) {
 
 // Build one master clip
 
-function clipXML(clip, info, index, folder) {
+function clipXML(clip, info, index, folder, copy, fullFile) {
 
   const n = index + 1;
+  const m = `${n}-${copy}`;
   const name = xml(premiereName(clip));
   const note = xml(clip.note || "");
 
@@ -1129,22 +1130,9 @@ function clipXML(clip, info, index, folder) {
 
   const rate = `<rate><timebase>${XML_TIMEBASE}</timebase><ntsc>FALSE</ntsc></rate>`;
 
-  return `
-      <clip id="masterclip-${n}" explodedTracks="true">
-        <masterclipid>masterclip-${n}</masterclipid>
-        <ismasterclip>TRUE</ismasterclip>
-        <duration>${duration}</duration>
-        ${rate}
-        <name>${name}</name>
-        <media>
-          <video>
-            <track>
-              <clipitem id="clipitem-${n}-v">
-                <masterclipid>masterclip-${n}</masterclipid>
-                <name>${name}</name>
-                ${rate}
-                <alphatype>none</alphatype>
-                <file id="file-${n}">
+  // Full file info the first time, a reference after that
+
+  const fileXML = fullFile ? `<file id="file-${n}">
                   <name>${xml(clip.name)}</name>
                   <pathurl>${xml(toPathUrl(folder, clip.name))}</pathurl>
                   ${rate}
@@ -1165,14 +1153,31 @@ function clipXML(clip, info, index, folder) {
                       <channelcount>2</channelcount>
                     </audio>
                   </media>
-                </file>
+                </file>` : `<file id="file-${n}"/>`;
+
+  return `
+      <clip id="masterclip-${m}" explodedTracks="true">
+        <masterclipid>masterclip-${m}</masterclipid>
+        <ismasterclip>TRUE</ismasterclip>
+        <duration>${duration}</duration>
+        ${rate}
+        <name>${name}</name>
+        <media>
+          <video>
+            <track>
+              <clipitem id="clipitem-${m}-v">
+                <masterclipid>masterclip-${m}</masterclipid>
+                <name>${name}</name>
+                ${rate}
+                <alphatype>none</alphatype>
+                ${fileXML}
               </clipitem>
             </track>
           </video>
           <audio>
             <track>
-              <clipitem id="clipitem-${n}-a">
-                <masterclipid>masterclip-${n}</masterclipid>
+              <clipitem id="clipitem-${m}-a">
+                <masterclipid>masterclip-${m}</masterclipid>
                 <name>${name}</name>
                 ${rate}
                 <file id="file-${n}"/>
@@ -1198,21 +1203,24 @@ function clipXML(clip, info, index, folder) {
 }
 
 
-// Group clips into bins: one bin per first tag
+// Group clips into bins: a clip goes into the bin of every tag it has
 
 function getBins() {
 
   const bins = new Map();
 
   clips.forEach(clip => {
-    const binName = clip.tags[0] || "untagged";
-    const binKey = key(binName);
+    const names = clip.tags.length ? clip.tags : ["untagged"];
 
-    if (!bins.has(binKey)) {
-      bins.set(binKey, { key: binKey, name: binName, clips: [] });
-    }
+    names.forEach(binName => {
+      const binKey = key(binName);
 
-    bins.get(binKey).clips.push(clip);
+      if (!bins.has(binKey)) {
+        bins.set(binKey, { key: binKey, name: binName, clips: [] });
+      }
+
+      bins.get(binKey).clips.push(clip);
+    });
   });
 
   return [...bins.values()];
@@ -1227,12 +1235,27 @@ async function buildPremiereXML() {
 
   await Promise.all(clips.map(readVideoInfo));
 
+  const written = new Map();
+
   const binXML = getBins().map(bin => {
 
     const items = bin.clips.map(clip => {
       const info = clip.info || { seconds: 0, width: 1920, height: 1080 };
 
-      return clipXML(clip, info, clips.indexOf(clip), folder);
+      // Same video in several bins: count copies, describe the file once
+
+      const copy = (written.get(clip.id) || 0) + 1;
+
+      written.set(clip.id, copy);
+
+      return clipXML(
+        clip,
+        info,
+        clips.indexOf(clip),
+        folder,
+        copy,
+        copy === 1
+      );
     }).join("");
 
     return `
