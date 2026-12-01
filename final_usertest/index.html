@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Precut Tool</title>
+
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+
+<body>
+
+  <header>
+    <h1>Pre.cut</h1>
+  </header>
+
+  <main class="layout">
+
+    <!-- LEFT PANEL -->
+    <section class="library">
+
+      <!-- Upload and playback speed -->
+      <div class="toolbar">
+
+        <button id="upload-button">Upload Videos</button>
+
+        <input type="file"
+               id="video-upload"
+               accept="video/*"
+               multiple
+               hidden>
+
+        <div class="speed-buttons">
+          <button data-speed="1" class="active">x1</button>
+          <button data-speed="2">x2</button>
+          <button data-speed="3">x3</button>
+          <button data-speed="4">x4</button>
+        </div>
+
+        <span class="hint">
+          Press Number Key to Change Speed
+        </span>
+
+      </div>
+
+      <div class="library-body">
+
+        <!-- Selection buttons -->
+        <aside class="selection-tools">
+          <button id="select-all">Select All</button>
+          <button id="delete-selected">Delete</button>
+        </aside>
+
+        <!-- Video area -->
+        <section class="video-area">
+
+          <!-- List and grid buttons -->
+          <div class="view-tools">
+
+            <button id="list-view"
+                    class="view-button active"
+                    title="Single column">
+
+              <svg viewBox="0 0 24 24">
+                <rect x="8" y="2" width="8" height="9" rx="2"/>
+                <rect x="8" y="13" width="8" height="9" rx="2"/>
+              </svg>
+
+            </button>
+
+            <button id="grid-view"
+                    class="view-button"
+                    title="Two columns">
+
+              <svg viewBox="0 0 24 24">
+                <rect x="2" y="2" width="9" height="9" rx="2"/>
+                <rect x="13" y="2" width="9" height="9" rx="2"/>
+                <rect x="2" y="13" width="9" height="9" rx="2"/>
+                <rect x="13" y="13" width="9" height="9" rx="2"/>
+              </svg>
+
+            </button>
+
+          </div>
+
+          <!-- Uploaded videos -->
+          <div id="video-container">
+          </div>
+
+        </section>
+
+      </div>
+
+    </section>
+
+
+    <!-- RIGHT PANEL -->
+    <section class="planning-panel">
+
+      <!-- Tag filter -->
+      <div id="tag-tabs"></div>
+
+      <!-- File names and notes -->
+      <div id="file-list"></div>
+
+      <!-- Bottom buttons -->
+      <div class="planning-actions">
+        <button id="preview-button">Preview</button>
+        <button id="download-notes">Download Notes</button>
+      </div>
+
+    </section>
+
+  </main>
+
+
+  <!-- Notes preview popup -->
+<dialog id="preview-dialog">
+
+  <div class="preview-header">
+
+    <div id="preview-folders"></div>
+
+    <button id="close-preview" aria-label="Close preview">
+      <svg viewBox="0 0 24 24">
+        <path d="M3 3L21 21 M21 3L3 21"/>
+      </svg>
+    </button>
+
+  </div>
+
+  <div id="preview-content"></div>
+
+  <div class="preview-footer">
+    <button id="download-this-note">
+      Download This Note
+    </button>
+  </div>
+
+</dialog>
+
+</body>
+</html>
