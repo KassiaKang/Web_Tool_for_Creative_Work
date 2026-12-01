@@ -815,7 +815,7 @@ function renderNotes() {
     );
 
     note.rows = 1;
-    note.placeholder = "add marker";
+    note.placeholder = "add note (marker)";
     note.value = clip.note;
 
     note.setAttribute(
