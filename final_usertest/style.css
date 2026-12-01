@@ -223,6 +223,10 @@ h1 {
    VIDEO CARD
 ========================= */
 
+.video-item[hidden] {
+  display: none;
+}
+
 .video-item {
   min-width: 0;
   border: 1px solid var(--line);
