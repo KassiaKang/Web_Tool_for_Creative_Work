@@ -112,15 +112,17 @@ function updateSelection() {
     clip.checkbox.checked = selectedClips.has(clip.id);
   });
 
+  const visible = getVisibleClips();
+
   const all =
-    clips.length > 0 &&
-    selectedClips.size === clips.length;
+    visible.length > 0 &&
+    visible.every(clip => selectedClips.has(clip.id));
 
   selectAll.textContent = all
     ? "Deselect All"
     : "Select All";
 
-  selectAll.disabled = clips.length === 0;
+  selectAll.disabled = visible.length === 0;
   deleteSelected.disabled = selectedClips.size === 0;
 }
 
@@ -128,13 +130,19 @@ function updateSelection() {
 // Select all videos
 
 selectAll.onclick = () => {
-  if (selectedClips.size === clips.length) {
-    selectedClips.clear();
-  } else {
-    clips.forEach(clip => {
+  const visible = getVisibleClips();
+
+  const all = visible.every(clip => {
+    return selectedClips.has(clip.id);
+  });
+
+  visible.forEach(clip => {
+    if (all) {
+      selectedClips.delete(clip.id);
+    } else {
       selectedClips.add(clip.id);
-    });
-  }
+    }
+  });
 
   updateSelection();
 };
@@ -491,6 +499,10 @@ upload.addEventListener("change", event => {
 
   upload.value = "";
 
+  // New videos have no tags yet, so show All
+
+  activeTag = null;
+
   updateOrganizer();
 });
 
@@ -529,6 +541,31 @@ function getClipsByTag(tagValue) {
 
 function getVisibleClips() {
   return getClipsByTag(activeTag);
+}
+
+
+// =========================
+// FILTER VIDEOS IN MIDDLE PANEL
+// =========================
+
+function filterVideos() {
+
+  const visibleIds = new Set(
+    getVisibleClips().map(clip => clip.id)
+  );
+
+  clips.forEach(clip => {
+    const show = visibleIds.has(clip.id);
+
+    clip.item.hidden = !show;
+
+    // Hidden videos stop playing and leave the selection
+
+    if (!show) {
+      clip.video.pause();
+      selectedClips.delete(clip.id);
+    }
+  });
 }
 
 
@@ -579,6 +616,10 @@ function renderTabs() {
 
         renderTabs();
         renderNotes();
+        filterVideos();
+        updateSelection();
+
+        container.scrollTop = 0;
       };
 
       tagTabs.append(tab);
@@ -746,6 +787,7 @@ function renderNotes() {
 function updateOrganizer() {
   renderTabs();
   renderNotes();
+  filterVideos();
   updateSelection();
 }
 
