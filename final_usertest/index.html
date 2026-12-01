@@ -53,6 +53,16 @@
         <aside class="selection-tools">
           <button id="select-all">Select All</button>
           <button id="delete-selected">Delete</button>
+          <button id="tag-selected">Add Tag</button>
+
+          <input type="text"
+                 id="batch-tag-input"
+                 class="batch-tag-input"
+                 placeholder="Tag name"
+                 aria-label="Tag name for selected videos"
+                 hidden>
+
+          <p id="selection-count" class="selection-count"></p>
         </aside>
 
         <!-- Video area -->
@@ -116,11 +126,19 @@
           <div class="info-note" role="note">
             <p class="info-title">How to use in Premiere Pro</p>
             <ol>
-              <li>Click <b>Download XML</b> and save it in folder where your video is located.</li>
+              <li>Click <b>Download XML</b> and save it in the folder where your videos are located.</li>
               <li>In Premiere, go to <b>File → Import</b> and choose the XML.</li>
               <li>Each tag becomes a <b>bin</b>, and clips are renamed <b>tag_filename</b>.</li>
               <li>If Premiere asks to locate media, find one clip. The rest relink automatically.</li>
               <li>To read markers, double-click a clip and open <b>Window → Markers</b>.</li>
+            </ol>
+            <p class="info-title info-title-ko">프리미어에서 사용하는 법</p>
+            <ol>
+              <li><b>Download XML</b>을 눌러 영상이 있는 폴더에 저장하세요.</li>
+              <li>프리미어에서 <b>File → Import</b>로 XML을 불러오세요.</li>
+              <li>태그별로 <b>빈(bin)</b>이 만들어지고, 클립 이름이 <b>태그_파일이름</b>으로 바뀌어요.</li>
+              <li>미디어 위치를 물어보면 클립 하나만 찾아주세요. 나머지는 자동으로 연결돼요.</li>
+              <li>마커는 클립을 더블클릭한 뒤 <b>Window → Markers</b>에서 볼 수 있어요.</li>
             </ol>
           </div>
         </div>
@@ -162,11 +180,19 @@
         <div class="info-note" role="note">
           <p class="info-title">How to use in Premiere Pro</p>
           <ol>
-            <li>Click <b>Download XML</b> and save it anywhere.</li>
+            <li>Click <b>Download XML</b> and save it in the folder where your videos are located.</li>
             <li>In Premiere, go to <b>File → Import</b> and choose the XML.</li>
             <li>Each tag becomes a <b>bin</b>, and clips are renamed <b>tag_filename</b>.</li>
             <li>If Premiere asks to locate media, find one clip. The rest relink automatically.</li>
             <li>To read markers, double-click a clip and open <b>Window → Markers</b>.</li>
+          </ol>
+          <p class="info-title info-title-ko">프리미어에서 사용하는 법</p>
+          <ol>
+            <li><b>Download XML</b>을 눌러 영상이 있는 폴더에 저장하세요.</li>
+            <li>프리미어에서 <b>File → Import</b>로 XML을 불러오세요.</li>
+            <li>태그별로 <b>빈(bin)</b>이 만들어지고, 클립 이름이 <b>태그_파일이름</b>으로 바뀌어요.</li>
+            <li>미디어 위치를 물어보면 클립 하나만 찾아주세요. 나머지는 자동으로 연결돼요.</li>
+            <li>마커는 클립을 더블클릭한 뒤 <b>Window → Markers</b>에서 볼 수 있어요.</li>
           </ol>
         </div>
       </div>
