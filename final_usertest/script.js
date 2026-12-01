@@ -5,6 +5,9 @@ const fileList = document.getElementById("file-list");
 
 const selectAll = document.getElementById("select-all");
 const deleteSelected = document.getElementById("delete-selected");
+const tagSelected = document.getElementById("tag-selected");
+const batchTagInput = document.getElementById("batch-tag-input");
+const selectionCount = document.getElementById("selection-count");
 
 const dialog = document.getElementById("preview-dialog");
 const previewContent = document.getElementById("preview-content");
@@ -125,6 +128,15 @@ function updateSelection() {
 
   selectAll.disabled = visible.length === 0;
   deleteSelected.disabled = selectedClips.size === 0;
+  tagSelected.disabled = selectedClips.size === 0;
+
+  selectionCount.textContent = selectedClips.size
+    ? `${selectedClips.size} selected`
+    : "";
+
+  if (!selectedClips.size) {
+    batchTagInput.hidden = true;
+  }
 }
 
 
@@ -194,6 +206,53 @@ deleteSelected.onclick = () => {
     removeClips(new Set(selectedClips));
   }
 };
+
+
+// =========================
+// ADD TAG TO SELECTED VIDEOS
+// =========================
+
+tagSelected.onclick = () => {
+  batchTagInput.hidden = false;
+  batchTagInput.value = "";
+  batchTagInput.focus();
+};
+
+batchTagInput.addEventListener("keydown", event => {
+  if (event.isComposing) return;
+
+  if (event.key === "Enter") {
+    event.preventDefault();
+
+    const name = batchTagInput.value.trim();
+
+    if (name) {
+      clips.forEach(clip => {
+        if (!selectedClips.has(clip.id)) return;
+
+        const duplicate = clip.tags.some(tag => {
+          return key(tag) === key(name);
+        });
+
+        if (!duplicate) {
+          clip.tags.push(name);
+          renderTags(clip);
+        }
+      });
+    }
+
+    batchTagInput.hidden = true;
+    updateOrganizer();
+    tagSelected.focus();
+  }
+
+  else if (event.key === "Escape") {
+    event.stopPropagation();
+
+    batchTagInput.hidden = true;
+    tagSelected.focus();
+  }
+});
 
 
 // =========================
