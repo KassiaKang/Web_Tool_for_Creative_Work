@@ -13,6 +13,7 @@
 
   <header>
     <h1>Pre.cut</h1>
+    <p class="browser-note">Please open this page in Chrome</p>
   </header>
 
   <main class="layout">
@@ -36,6 +37,8 @@
           <button data-speed="2">x2</button>
           <button data-speed="3">x3</button>
           <button data-speed="4">x4</button>
+          <button data-speed="5">x5</button>
+          <button data-speed="6">x6</button>
         </div>
 
         <span class="hint">
@@ -107,7 +110,22 @@
       <!-- Bottom buttons -->
       <div class="planning-actions">
         <button id="preview-button">Preview</button>
-        <button id="download-notes">Download Notes</button>
+        <div class="xml-action">
+        <div class="info-wrap">
+          <button class="info-button" aria-label="How to use the XML in Premiere Pro" aria-expanded="false">?</button>
+          <div class="info-note" role="note">
+            <p class="info-title">How to use in Premiere Pro</p>
+            <ol>
+              <li>Click <b>Download XML</b> and save it in folder where your video is located.</li>
+              <li>In Premiere, go to <b>File → Import</b> and choose the XML.</li>
+              <li>Each tag becomes a <b>bin</b>, and clips are renamed <b>tag_filename</b>.</li>
+              <li>If Premiere asks to locate media, find one clip. The rest relink automatically.</li>
+              <li>To read markers, double-click a clip and open <b>Window → Markers</b>.</li>
+            </ol>
+          </div>
+        </div>
+          <button id="export-premiere">Download XML</button>
+        </div>
       </div>
 
     </section>
@@ -115,12 +133,15 @@
   </main>
 
 
-  <!-- Notes preview popup -->
+  <!-- Premiere preview popup -->
 <dialog id="preview-dialog">
 
   <div class="preview-header">
 
-    <div id="preview-folders"></div>
+    <div class="panel-tabs">
+      <button class="panel-tab active" data-panel="project">Project</button>
+      <button class="panel-tab" data-panel="markers">Markers</button>
+    </div>
 
     <button id="close-preview" aria-label="Close preview">
       <svg viewBox="0 0 24 24">
@@ -130,12 +151,27 @@
 
   </div>
 
+  <div id="preview-folders"></div>
+
   <div id="preview-content"></div>
 
   <div class="preview-footer">
-    <button id="download-this-note">
-      Download This Note
-    </button>
+    <div class="xml-action">
+      <div class="info-wrap">
+        <button class="info-button" aria-label="How to use the XML in Premiere Pro" aria-expanded="false">?</button>
+        <div class="info-note" role="note">
+          <p class="info-title">How to use in Premiere Pro</p>
+          <ol>
+            <li>Click <b>Download XML</b> and save it anywhere.</li>
+            <li>In Premiere, go to <b>File → Import</b> and choose the XML.</li>
+            <li>Each tag becomes a <b>bin</b>, and clips are renamed <b>tag_filename</b>.</li>
+            <li>If Premiere asks to locate media, find one clip. The rest relink automatically.</li>
+            <li>To read markers, double-click a clip and open <b>Window → Markers</b>.</li>
+          </ol>
+        </div>
+      </div>
+      <button id="export-from-preview">Download XML</button>
+    </div>
   </div>
 
 </dialog>
