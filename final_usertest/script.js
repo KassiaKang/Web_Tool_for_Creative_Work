@@ -7,12 +7,13 @@ const selectAll = document.getElementById("select-all");
 const deleteSelected = document.getElementById("delete-selected");
 
 const dialog = document.getElementById("preview-dialog");
-const previewFolders = document.getElementById("preview-folders");
 const previewContent = document.getElementById("preview-content");
+const previewFolders = document.getElementById("preview-folders");
 
 let previewSpeed = 1;
 let activeTag = null;
-let previewTag = null;
+let previewPanel = "project";
+let previewBin = null;
 let highlightedClipId = null;
 let nextId = 1;
 
@@ -755,12 +756,12 @@ function renderNotes() {
     );
 
     note.rows = 1;
-    note.placeholder = "add note";
+    note.placeholder = "add marker";
     note.value = clip.note;
 
     note.setAttribute(
       "aria-label",
-      `Notes for ${clip.name}`
+      `Marker for ${clip.name}`
     );
 
 
@@ -843,7 +844,7 @@ document.addEventListener("keydown", event => {
 
   // Number keys change playback speed
 
-  if (/^[1-4]$/.test(event.key)) {
+  if (/^[1-6]$/.test(event.key)) {
     setSpeed(Number(event.key));
   }
 
@@ -900,85 +901,468 @@ document.addEventListener("keydown", event => {
 
 
 // =========================
-// PREVIEW FOLDERS
+// PREMIERE EXPORT (FCP7 XML)
 // =========================
 
-function renderPreviewFolders() {
+const XML_TIMEBASE = 30;
+// Escape text for XML
+
+function xml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+
+// Read duration, size and a thumbnail of a video (cached)
+
+function readVideoInfo(clip) {
+
+  if (clip.info) {
+    return Promise.resolve(clip.info);
+  }
+
+  return new Promise(resolve => {
+
+    const probe = document.createElement("video");
+
+    const fallback = {
+      seconds: 0,
+      width: 1920,
+      height: 1080,
+      thumb: ""
+    };
+
+    const done = info => {
+      clearTimeout(timer);
+      probe.removeAttribute("src");
+      probe.load();
+
+      if (info.seconds) {
+        clip.info = info;
+      }
+
+      resolve(info);
+    };
+
+    const timer = setTimeout(() => done(fallback), 5000);
+
+    probe.preload = "auto";
+    probe.muted = true;
+
+    probe.onloadedmetadata = () => {
+      probe.currentTime = Math.min(0.5, (probe.duration || 1) / 2);
+    };
+
+    // Grab a frame once the seek finishes
+
+    probe.onseeked = () => {
+      let thumb = "";
+
+      try {
+        const canvas = document.createElement("canvas");
+
+        canvas.width = 240;
+        canvas.height = Math.round(
+          240 * (probe.videoHeight || 9) / (probe.videoWidth || 16)
+        );
+
+        canvas
+          .getContext("2d")
+          .drawImage(probe, 0, 0, canvas.width, canvas.height);
+
+        thumb = canvas.toDataURL("image/jpeg", 0.7);
+      } catch (error) {}
+
+      done({
+        seconds: probe.duration || 0,
+        width: probe.videoWidth || 1920,
+        height: probe.videoHeight || 1080,
+        thumb
+      });
+    };
+
+    probe.onerror = () => done(fallback);
+
+    probe.src = clip.url;
+  });
+}
+
+
+// Turn folder + filename into a Premiere file URL
+
+function toPathUrl(folder, filename) {
+
+  let path = folder
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "");
+
+  path = path ? `${path}/${filename}` : filename;
+
+  const encoded = path
+    .split("/")
+    .map(part => encodeURIComponent(part))
+    .join("/");
+
+  return "file://localhost" +
+    (encoded.startsWith("/") ? "" : "/") +
+    encoded;
+}
+
+
+// Clip name shown in Premiere: tag_originalname
+
+function premiereName(clip) {
+
+  const base = clip.name.replace(/\.[^.]+$/, "");
+
+  if (!clip.tags.length) {
+    return base;
+  }
+
+  return `${clip.tags.join("-")}_${base}`;
+}
+
+
+// Note as a clip marker (shows in Source Monitor + Markers panel)
+
+function markerXML(clip, lastFrame) {
+
+  const note = (clip.note || "").trim();
+
+  if (!note) return "";
+
+  // Short marker name: first line, max 40 characters
+
+  const firstLine = note.split("\n")[0];
+
+  const name = firstLine.length > 40
+    ? firstLine.slice(0, 40) + "..."
+    : firstLine;
+
+  return `
+        <marker>
+          <name>${xml(name)}</name>
+          <comment>${xml(note)}</comment>
+          <in>0</in>
+          <out>${lastFrame}</out>
+        </marker>`;
+}
+
+
+// Build one master clip
+
+function clipXML(clip, info, index, folder) {
+
+  const n = index + 1;
+  const name = xml(premiereName(clip));
+  const note = xml(clip.note || "");
+
+  const duration = Math.max(
+    1,
+    Math.round(info.seconds * XML_TIMEBASE)
+  );
+
+  const rate = `<rate><timebase>${XML_TIMEBASE}</timebase><ntsc>FALSE</ntsc></rate>`;
+
+  return `
+      <clip id="masterclip-${n}" explodedTracks="true">
+        <masterclipid>masterclip-${n}</masterclipid>
+        <ismasterclip>TRUE</ismasterclip>
+        <duration>${duration}</duration>
+        ${rate}
+        <name>${name}</name>
+        <media>
+          <video>
+            <track>
+              <clipitem id="clipitem-${n}-v">
+                <masterclipid>masterclip-${n}</masterclipid>
+                <name>${name}</name>
+                ${rate}
+                <alphatype>none</alphatype>
+                <file id="file-${n}">
+                  <name>${xml(clip.name)}</name>
+                  <pathurl>${xml(toPathUrl(folder, clip.name))}</pathurl>
+                  ${rate}
+                  <duration>${duration}</duration>
+                  <media>
+                    <video>
+                      <samplecharacteristics>
+                        ${rate}
+                        <width>${info.width}</width>
+                        <height>${info.height}</height>
+                      </samplecharacteristics>
+                    </video>
+                    <audio>
+                      <samplecharacteristics>
+                        <depth>16</depth>
+                        <samplerate>48000</samplerate>
+                      </samplecharacteristics>
+                      <channelcount>2</channelcount>
+                    </audio>
+                  </media>
+                </file>
+              </clipitem>
+            </track>
+          </video>
+          <audio>
+            <track>
+              <clipitem id="clipitem-${n}-a">
+                <masterclipid>masterclip-${n}</masterclipid>
+                <name>${name}</name>
+                ${rate}
+                <file id="file-${n}"/>
+                <sourcetrack>
+                  <mediatype>audio</mediatype>
+                  <trackindex>1</trackindex>
+                </sourcetrack>
+              </clipitem>
+            </track>
+          </audio>
+        </media>
+        <logginginfo>
+          <description>${note}</description>
+          <scene></scene>
+          <shottake></shottake>
+          <lognote>${note}</lognote>
+          <good></good>
+        </logginginfo>
+        <comments>
+          <mastercomment1>${xml(clip.tags.join(", "))}</mastercomment1>
+        </comments>${markerXML(clip, duration - 1)}
+      </clip>`;
+}
+
+
+// Group clips into bins: one bin per first tag
+
+function getBins() {
+
+  const bins = new Map();
+
+  clips.forEach(clip => {
+    const binName = clip.tags[0] || "untagged";
+    const binKey = key(binName);
+
+    if (!bins.has(binKey)) {
+      bins.set(binKey, { key: binKey, name: binName, clips: [] });
+    }
+
+    bins.get(binKey).clips.push(clip);
+  });
+
+  return [...bins.values()];
+}
+
+
+// Build the whole XML
+
+async function buildPremiereXML() {
+
+  const folder = "";
+
+  await Promise.all(clips.map(readVideoInfo));
+
+  const binXML = getBins().map(bin => {
+
+    const items = bin.clips.map(clip => {
+      const info = clip.info || { seconds: 0, width: 1920, height: 1080 };
+
+      return clipXML(clip, info, clips.indexOf(clip), folder);
+    }).join("");
+
+    return `
+    <bin>
+      <name>${xml(bin.name)}</name>
+      <children>${items}
+      </children>
+    </bin>`;
+  }).join("");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE xmeml>
+<xmeml version="4">
+  <project>
+    <name>Pre.cut</name>
+    <children>${binXML}
+    </children>
+  </project>
+</xmeml>
+`;
+}
+
+
+// Save the XML: let the user choose where (Chrome / Edge),
+// otherwise fall back to a normal download
+
+async function exportXML(button) {
+
+  if (!clips.length) return;
+
+  let handle = null;
+
+  // Open the save window first (it must follow the click right away)
+
+  if (window.showSaveFilePicker) {
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: "precut_premiere.xml",
+        types: [{
+          description: "Premiere Pro XML",
+          accept: { "application/xml": [".xml"] }
+        }]
+      });
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      handle = null;
+    }
+  }
+
+  const label = button.textContent;
+
+  button.disabled = true;
+  button.textContent = "Exporting...";
+
+  try {
+    const text = await buildPremiereXML();
+
+    if (handle) {
+      const writable = await handle.createWritable();
+
+      await writable.write(text);
+      await writable.close();
+
+    } else {
+      const blob = new Blob([text], { type: "application/xml" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "precut_premiere.xml";
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+    }
+
+  } catch (error) {
+    console.error("Export failed:", error);
+    alert("Export failed. Please try again.");
+
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+const exportPremiere = document.getElementById("export-premiere");
+const exportFromPreview = document.getElementById("export-from-preview");
+
+exportPremiere.onclick = () => exportXML(exportPremiere);
+exportFromPreview.onclick = () => exportXML(exportFromPreview);
+
+
+// =========================
+// PREMIERE PREVIEW
+// =========================
+
+// Premiere-style duration, e.g. 9:18 (seconds:frames)
+
+function formatDuration(seconds) {
+
+  const totalFrames = Math.round(seconds * XML_TIMEBASE);
+  const frames = totalFrames % XML_TIMEBASE;
+  const totalSeconds = Math.floor(totalFrames / XML_TIMEBASE);
+  const secs = totalSeconds % 60;
+  const mins = Math.floor(totalSeconds / 60);
+
+  const ff = String(frames).padStart(2, "0");
+
+  return mins
+    ? `${mins}:${String(secs).padStart(2, "0")}:${ff}`
+    : `${secs}:${ff}`;
+}
+
+
+// Full timecode, e.g. 00:00:09:18
+
+function formatTimecode(totalFrames) {
+
+  const frames = totalFrames % XML_TIMEBASE;
+  const totalSeconds = Math.floor(totalFrames / XML_TIMEBASE);
+
+  return [
+    Math.floor(totalSeconds / 3600),
+    Math.floor(totalSeconds / 60) % 60,
+    totalSeconds % 60,
+    frames
+  ].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+
+// Last frame of a clip (marker Out point)
+
+function lastFrame(clip) {
+
+  const seconds = clip.info ? clip.info.seconds : 0;
+
+  return Math.max(0, Math.round(seconds * XML_TIMEBASE) - 1);
+}
+
+
+// Thumbnail element
+
+function thumbnail(clip, className) {
+
+  const box = make("div", className);
+
+  if (clip.info && clip.info.thumb) {
+    const img = make("img");
+
+    img.src = clip.info.thumb;
+    img.alt = "";
+
+    box.append(img);
+  }
+
+  return box;
+}
+
+
+// Folder (bin) buttons, shared by Project and Markers
+
+function renderPreviewFolders(bins) {
 
   previewFolders.replaceChildren();
 
-  const tags = getAllTags();
+  bins.forEach(bin => {
 
-  const folders = [
-    [null, "All"],
-    ...tags.entries()
-  ];
-
-  folders.forEach(([value, label]) => {
-
-    const folder = make(
-      "button",
-      "preview-folder"
-    );
-
-
-    // Folder icon
+    const folder = make("button", "preview-folder");
 
     folder.innerHTML = `
-      <svg viewBox="0 0 90 70">
-
-        <rect
-          x="3"
-          y="5"
-          width="34"
-          height="35"
-          rx="8"
-        />
-
-        <rect
-          x="3"
-          y="15"
-          width="84"
-          height="52"
-          rx="8"
-        />
-
+      <svg viewBox="0 0 90 70" aria-hidden="true">
+        <rect x="3" y="5" width="34" height="35" rx="8"/>
+        <rect x="3" y="15" width="84" height="52" rx="8"/>
       </svg>
     `;
 
+    folder.append(make("span", "folder-name", bin.name));
 
-    // Folder name
+    const active = bin.key === previewBin;
 
-    const folderName = make(
-      "span",
-      "folder-name",
-      label
-    );
-
-    folder.append(folderName);
-
-
-    // Selected folder
-
-    folder.classList.toggle(
-      "active",
-      previewTag === value
-    );
-
-    folder.setAttribute(
-      "aria-pressed",
-      previewTag === value
-    );
-
-
-    // Click folder to filter notes
+    folder.classList.toggle("active", active);
+    folder.setAttribute("aria-pressed", active);
 
     folder.onclick = () => {
-
-      previewTag = value;
-
-      renderPreviewFolders();
-      renderPreviewNotes();
+      previewBin = bin.key;
+      renderPreview();
     };
 
     previewFolders.append(folder);
@@ -986,85 +1370,146 @@ function renderPreviewFolders() {
 }
 
 
-// =========================
-// RENDER PREVIEW NOTES
-// =========================
+// Project panel: clip grid of the selected bin
 
-function renderPreviewNotes() {
+function renderProjectPanel(bin) {
 
-  previewContent.replaceChildren();
+  const grid = make("div", "bin-grid");
 
-  const visible = getClipsByTag(previewTag);
+  bin.clips.forEach(clip => {
+    const card = make("div", "bin-clip");
+    const meta = make("div", "bin-clip-meta");
 
-  visible.forEach(clip => {
-
-    // Individual note row
-
-    const row = make(
-      "div",
-      "preview-note-row"
+    meta.append(
+      make("span", "bin-clip-name", premiereName(clip)),
+      make(
+        "span",
+        "bin-clip-duration",
+        clip.info ? formatDuration(clip.info.seconds) : ""
+      )
     );
 
-
-    // Left side: filename
-
-    const filename = make(
-      "p",
-      "preview-filename",
-      clip.name
-    );
-
-
-    // Right side: note
-
-    const note = make(
-      "p",
-      "preview-note-text",
-      clip.note
-    );
-
-
-    // Assemble row
-
-    row.append(filename, note);
-
-    previewContent.append(row);
+    card.append(thumbnail(clip, "bin-clip-thumb"), meta);
+    grid.append(card);
   });
 
-  previewContent.scrollTop = 0;
+  previewContent.append(grid);
 }
 
 
-// =========================
-// OPEN PREVIEW
-// =========================
+// Markers panel: markers of the selected bin
 
-document.getElementById("preview-button").onclick = () => {
+function renderMarkersPanel(bin) {
 
-  // Open currently selected tag
-
-  previewTag = activeTag;
-
-
-  // Pause videos
-
-  clips.forEach(clip => {
-    clip.video.pause();
+  const withMarkers = bin.clips.filter(clip => {
+    return (clip.note || "").trim();
   });
 
+  if (!withMarkers.length) {
+    previewContent.append(
+      make("p", "empty", "No markers in this folder yet.")
+    );
+    return;
+  }
 
-  // Render preview
+  withMarkers.forEach(clip => {
 
-  renderPreviewFolders();
-  renderPreviewNotes();
+    const note = clip.note.trim();
 
+    const row = make("div", "marker-row");
+    const body = make("div", "marker-body");
+    const fields = make("div", "marker-fields");
+
+    [
+      ["Clip", premiereName(clip), "marker-clip"],
+      ["In", "00:00:00:00", "marker-time"],
+      ["Out", formatTimecode(lastFrame(clip)), "marker-time"]
+    ].forEach(([label, value, className]) => {
+      fields.append(
+        make("span", "marker-label", `${label}:`),
+        make("span", className, value)
+      );
+    });
+
+    body.append(fields, make("div", "marker-comment", note));
+    row.append(thumbnail(clip, "marker-thumb"), body);
+
+    previewContent.append(row);
+  });
+}
+
+
+// Draw the current preview panel
+
+function renderPreview() {
+
+  previewContent.replaceChildren();
+
+  document.querySelectorAll(".panel-tab").forEach(tab => {
+    const active = tab.dataset.panel === previewPanel;
+
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-pressed", active);
+  });
+
+  const bins = getBins();
+
+  if (!bins.some(bin => bin.key === previewBin)) {
+    previewBin = bins.length ? bins[0].key : null;
+  }
+
+  renderPreviewFolders(bins);
+
+  const bin = bins.find(item => item.key === previewBin);
+
+  if (!bin) {
+    previewContent.append(
+      make("p", "empty", "Upload videos to see them here.")
+    );
+    return;
+  }
+
+  if (previewPanel === "project") {
+    renderProjectPanel(bin);
+  } else {
+    renderMarkersPanel(bin);
+  }
+}
+document.querySelectorAll(".panel-tab").forEach(tab => {
+  tab.onclick = () => {
+    previewPanel = tab.dataset.panel;
+    renderPreview();
+  };
+});
+
+
+// Open preview
+
+document.getElementById("preview-button").onclick = async () => {
+
+  // Start on the bin of the tag selected on the right
+
+  previewBin = activeTag;
+  previewPanel = "project";
+
+  clips.forEach(clip => clip.video.pause());
+
+  renderPreview();
   dialog.showModal();
+
+  // Load thumbnails and durations, then redraw
+
+  if (clips.some(clip => !clip.info)) {
+    await Promise.all(clips.map(readVideoInfo));
+
+    if (dialog.open) {
+      renderPreview();
+    }
+  }
 };
 
 
-// =========================
-// CLOSE PREVIEW
-// =========================
+// Close preview
 
 document.getElementById("close-preview").onclick = () => {
   dialog.close();
@@ -1072,324 +1517,44 @@ document.getElementById("close-preview").onclick = () => {
 
 
 // =========================
-// PNG EXPORT SETTINGS
+// INFO MARK (?)
 // =========================
 
-const EXPORT_WIDTH = 1080;
-const EXPORT_SCALE = 2;
-const EXPORT_PADDING = 60;
-const EXPORT_FONT_SIZE = 24;
-const EXPORT_LINE_HEIGHT = 31;
-const EXPORT_MIN_ROW_HEIGHT = 125;
+document.querySelectorAll(".info-wrap").forEach(wrap => {
+
+  const button = wrap.querySelector(".info-button");
+
+  button.onclick = event => {
+    event.stopPropagation();
+
+    const open = wrap.classList.toggle("open");
+
+    button.setAttribute("aria-expanded", open);
+  };
+});
 
 
-// =========================
-// WRAP TEXT
-// =========================
+// Close info notes when clicking elsewhere or pressing Escape
 
-function wrapText(ctx, text, maxWidth) {
-  const lines = [];
-
-  String(text).split("\n").forEach(paragraph => {
-    let line = "";
-
-    const words = paragraph.split(" ");
-
-    words.forEach((word, index) => {
-      const part = index === 0 ? word : " " + word;
-
-      if (ctx.measureText(line + part).width <= maxWidth) {
-        line += part;
-      } else {
-        if (line.trim()) {
-          lines.push(line.trimEnd());
-        }
-
-        line = "";
-
-        // Handle long words and filenames
-        for (const char of word) {
-          if (
-            ctx.measureText(line + char).width > maxWidth &&
-            line
-          ) {
-            lines.push(line);
-            line = "";
-          }
-
-          line += char;
-        }
-      }
-    });
-
-    lines.push(line);
+function closeInfoNotes() {
+  document.querySelectorAll(".info-wrap.open").forEach(wrap => {
+    wrap.classList.remove("open");
+    wrap.querySelector(".info-button")
+      .setAttribute("aria-expanded", "false");
   });
-
-  return lines.length ? lines : [""];
 }
 
-
-// =========================
-// CREATE NOTE PNG
-// =========================
-
-function createNotePNG(tagValue) {
-
-  const visible = getClipsByTag(tagValue);
-
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-
-  const contentWidth =
-    EXPORT_WIDTH - EXPORT_PADDING * 2;
-
-  // Filename: 40%, Notes: 60%
-  const filenameWidth = contentWidth * 0.4;
-  const noteWidth = contentWidth * 0.6;
-
-  ctx.font = `${EXPORT_FONT_SIZE}px Arial`;
-
-
-  // Calculate text wrapping and row heights
-
-  const rows = visible.map(clip => {
-
-    const filenameLines = wrapText(
-      ctx,
-      clip.name,
-      filenameWidth - 30
-    );
-
-    const noteLines = wrapText(
-      ctx,
-      clip.note || "",
-      noteWidth - 10
-    );
-
-    const lineCount = Math.max(
-      filenameLines.length,
-      noteLines.length
-    );
-
-    const rowHeight = Math.max(
-      EXPORT_MIN_ROW_HEIGHT,
-      lineCount * EXPORT_LINE_HEIGHT + 40
-    );
-
-    return {
-      filenameLines,
-      noteLines,
-      rowHeight
-    };
-
-  });
-
-
-  // Calculate total image height
-
-  const totalHeight = rows.reduce(
-    (sum, row) => sum + row.rowHeight,
-    0
-  );
-
-  const imageHeight = Math.max(
-    300,
-    totalHeight + EXPORT_PADDING * 2
-  );
-
-
-  // High resolution canvas
-
-  canvas.width = EXPORT_WIDTH * EXPORT_SCALE;
-  canvas.height = imageHeight * EXPORT_SCALE;
-
-  ctx.scale(EXPORT_SCALE, EXPORT_SCALE);
-
-
-  // White background
-
-  ctx.fillStyle = "#ffffff";
-
-  ctx.fillRect(
-    0,
-    0,
-    EXPORT_WIDTH,
-    imageHeight
-  );
-
-
-  // Text styling
-
-  ctx.font = `${EXPORT_FONT_SIZE}px Arial`;
-  ctx.fillStyle = "#111111";
-  ctx.textBaseline = "top";
-
-  ctx.strokeStyle = "#555555";
-  ctx.lineWidth = 1;
-
-
-  // Draw filename and notes
-
-  let y = EXPORT_PADDING;
-
-  rows.forEach((row, index) => {
-
-    // Filename on the left
-
-    row.filenameLines.forEach((line, i) => {
-
-      ctx.fillText(
-        line,
-        EXPORT_PADDING,
-        y + 15 + i * EXPORT_LINE_HEIGHT
-      );
-
-    });
-
-
-    // Notes on the right
-
-    row.noteLines.forEach((line, i) => {
-
-      ctx.fillText(
-        line,
-        EXPORT_PADDING + filenameWidth,
-        y + 15 + i * EXPORT_LINE_HEIGHT
-      );
-
-    });
-
-
-    // Move to next row
-
-    y += row.rowHeight;
-
-
-    // Draw divider except for the last row
-
-    if (index < rows.length - 1) {
-
-      ctx.beginPath();
-
-      ctx.moveTo(
-        EXPORT_PADDING,
-        y
-      );
-
-      ctx.lineTo(
-        EXPORT_WIDTH - EXPORT_PADDING,
-        y
-      );
-
-      ctx.stroke();
-
-    }
-
-  });
-
-  return canvas;
-}
-
-
-// =========================
-// DOWNLOAD SINGLE PNG
-// =========================
-
-function downloadNotePNG(tagValue) {
-
-  const canvas = createNotePNG(tagValue);
-
-  const tags = getAllTags();
-
-  const label = tagValue === null
-    ? "All"
-    : tags.get(tagValue) || tagValue;
-
-
-  // Use tag name as filename
-
-  const safeName = label.replace(
-    /[<>:"/\\|?*]/g,
-    "-"
-  );
-
-
-  canvas.toBlob(blob => {
-
-    if (!blob) {
-      console.error("PNG export failed.");
-      return;
-    }
-
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = `${safeName}.png`;
-
-    document.body.appendChild(link);
-
-    link.click();
-    link.remove();
-
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 3000);
-
-  }, "image/png");
-
-}
-
-
-// =========================
-// DOWNLOAD ALL TAGS
-// =========================
-
-document.getElementById("download-notes").onclick = () => {
-
-  if (!clips.length) return;
-
-  const tags = getAllTags();
-
-
-  // If there are no tags, export all videos
-
-  if (tags.size === 0) {
-
-    downloadNotePNG(null);
-
-    return;
-
+document.addEventListener("click", event => {
+  if (!event.target.closest(".info-wrap")) {
+    closeInfoNotes();
   }
+});
 
-
-  // Download each tag as a separate PNG
-
-  Array.from(tags.keys()).forEach((tagValue, index) => {
-
-    setTimeout(() => {
-
-      downloadNotePNG(tagValue);
-
-    }, index * 500);
-
-  });
-
-};
-
-
-// =========================
-// DOWNLOAD CURRENT PREVIEW
-// =========================
-
-document.getElementById("download-this-note").onclick = () => {
-
-  if (!getClipsByTag(previewTag).length) return;
-
-  downloadNotePNG(previewTag);
-
-};
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    closeInfoNotes();
+  }
+});
 
 
 // =========================
